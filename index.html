@@ -1,0 +1,97 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>MYSMART DESA 2.0</title><script src="https://telegram.org/js/telegram-web-app.js"></script><style>
+*{box-sizing:border-box}body{margin:0;background:#0b1712;color:#edf7ef;font:16px system-ui,sans-serif}main{max-width:480px;margin:auto;padding:24px 16px}header{border-bottom:1px solid #30483b;padding-bottom:20px}small{color:#9eb9aa}h1{font-size:26px;margin:8px 0;color:#a4e6ad}h2{font-size:13px;letter-spacing:1.5px;color:#b4cbbd;margin:0 0 16px}.status{display:flex;justify-content:space-between;align-items:center;margin:20px 0;font-size:12px}.live{background:#1b3e2b;color:#a4e6ad;padding:7px 12px;border-radius:20px}.err{background:#4a2323;color:#ffb4b4;padding:7px 12px;border-radius:20px}.card{background:#172c24;border:1px solid #294539;border-radius:20px;padding:20px;text-align:center;margin-bottom:14px}.tank{position:relative;width:112px;height:160px;border:2px solid #75caff;border-radius:15px;overflow:hidden;margin:16px auto;background:#203c40;display:grid;place-items:center}.water{position:absolute;bottom:0;width:100%;height:78%;background:linear-gradient(#53c5ff,#1877ae);transition:height .6s}.water:before{content:'';position:absolute;top:-7px;left:-20%;width:140%;height:16px;border-radius:45%;background:#53c5ff;animation:wave 3s ease-in-out infinite alternate}@keyframes wave{to{transform:translateX(12%) rotate(4deg)}}.tank strong{position:relative;font-size:32px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.grid .card{padding:15px 8px}.gauge{width:100%;max-width:180px}.value{font-size:28px;font-weight:700}.pump{display:flex;align-items:center;justify-content:space-between;text-align:left}.pump strong{color:#a4e6ad;font-size:24px}footer{text-align:center;color:#9eb9aa;font-size:12px;line-height:1.8}button{width:100%;padding:12px;border:1px solid #426751;border-radius:12px;background:#203d2e;color:#b5efc0;font:inherit;cursor:pointer;margin-bottom:16px}@media(prefers-reduced-motion:reduce){.water:before{animation:none}}
+</style></head><body><main><header><small>🌱 COMMUNITY AGRICULTURE · IoT</small><h1>MYSMART DESA 2.0</h1><small>Smart Solar Powered Hydroponic System</small></header><div class="status"><span class="live" id="connBadge">● LIVE FIREBASE</span><small id="modeLabel">REALTIME DB</small></div><section class="card"><h2>WATER LEVEL</h2><div class="tank"><div class="water" id="water"></div><strong id="level">--%</strong></div><small>Reservoir level</small></section><div class="grid"><section class="card"><h2>pH LEVEL</h2><svg class="gauge" viewBox="0 0 140 85"><path d="M15 70 A55 55 0 0 1 125 70" fill="none" stroke="#304b40" stroke-width="10" stroke-linecap="round"/><path id="phArc" d="M15 70 A55 55 0 0 1 125 70" pathLength="100" fill="none" stroke="#a4e6ad" stroke-width="10" stroke-linecap="round" stroke-dasharray="0 100"/><text id="ph" x="70" y="65" text-anchor="middle" fill="#a4e6ad" font-size="30" font-weight="bold">--</text></svg><small>pH · Live</small></section><section class="card"><h2>EC LEVEL</h2><svg class="gauge" viewBox="0 0 140 85"><path d="M15 70 A55 55 0 0 1 125 70" fill="none" stroke="#304b40" stroke-width="10" stroke-linecap="round"/><path id="ecArc" d="M15 70 A55 55 0 0 1 125 70" pathLength="100" fill="none" stroke="#f2cd79" stroke-width="10" stroke-linecap="round" stroke-dasharray="0 100"/><text id="ec" x="70" y="65" text-anchor="middle" fill="#f2cd79" font-size="30" font-weight="bold">--</text></svg><small>mS/cm · Live</small></section></div><section class="card pump"><div><b>Water Pump</b><br><small>Firebase pump state</small></div><strong id="pump">--</strong></section><button id="refresh">Force sync now</button><footer>Last sync: <span id="updated">--</span><br>Connected to Firebase Realtime Database<br>MYSMART DESA 2.0</footer></main>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+import { getDatabase, ref, onValue, get } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-database.js";
+
+const appTg = window.Telegram?.WebApp;
+appTg?.ready();
+appTg?.expand();
+
+const $ = id => document.getElementById(id);
+
+const firebaseConfig = {
+  apiKey: "AIzaSyCYS23KP-G1Xi79KxD9Y5shxvcNovWmksw",
+  databaseURL: "https://smart-hydroponic-iot-default-rtdb.asia-southeast1.firebasedatabase.app/",
+  projectId: "smart-hydroponic-iot"
+};
+
+const fbApp = initializeApp(firebaseConfig);
+const db = getDatabase(fbApp);
+const sensorsRef = ref(db, "public/sensors");
+const pumpRef = ref(db, "private/pump");
+
+function setBadge(ok, label = "LIVE FIREBASE") {
+  const badge = $("connBadge");
+  badge.textContent = ok ? `● ${label}` : "● DB ERROR";
+  badge.className = ok ? "live" : "err";
+}
+
+function renderSensors(data) {
+  if (!data) return;
+
+  if (typeof data.water_level === "number") {
+    const pct = Math.max(0, Math.min(100, Number(data.water_level)));
+    $("level").textContent = `${Math.round(pct)}%`;
+    $("water").style.height = `${pct}%`;
+  }
+
+  if (typeof data.ph === "number") {
+    const phVal = Number(data.ph);
+    $("ph").textContent = phVal.toFixed(2);
+    const phDash = Math.max(0, Math.min(100, (phVal / 14) * 100));
+    $("phArc").setAttribute("stroke-dasharray", `${phDash} 100`);
+  }
+
+  if (typeof data.ec === "number") {
+    const ecVal = Number(data.ec);
+    $("ec").textContent = ecVal.toFixed(2);
+    const ecDash = Math.max(0, Math.min(100, (ecVal / 4) * 100));
+    $("ecArc").setAttribute("stroke-dasharray", `${ecDash} 100`);
+  }
+
+  $("updated").textContent = new Date().toLocaleString("en-MY", { timeZone: "Asia/Kuala_Lumpur" });
+  setBadge(true);
+}
+
+function renderPump(val) {
+  if (val === null || val === undefined) {
+    $("pump").textContent = "--";
+    return;
+  }
+  if (typeof val === "boolean") {
+    $("pump").textContent = val ? "ON" : "OFF";
+  } else if (typeof val === "object") {
+    const state = val.state ?? val.status ?? val.pump;
+    $("pump").textContent = typeof state === "boolean" ? (state ? "ON" : "OFF") : String(state ?? "--").toUpperCase();
+  } else {
+    $("pump").textContent = String(val).toUpperCase();
+  }
+}
+
+onValue(sensorsRef, snap => {
+  renderSensors(snap.val());
+}, err => {
+  console.error(err);
+  setBadge(false);
+});
+
+onValue(pumpRef, snap => {
+  renderPump(snap.val());
+}, err => {
+  console.error(err);
+});
+
+$("refresh").addEventListener("click", async () => {
+  try {
+    const [sSnap, pSnap] = await Promise.all([get(sensorsRef), get(pumpRef)]);
+    renderSensors(sSnap.val());
+    renderPump(pSnap.val());
+  } catch (e) {
+    console.error(e);
+    setBadge(false);
+  }
+});
+</script></body></html>
