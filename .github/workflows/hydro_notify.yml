@@ -2,7 +2,7 @@ name: Hydroponic Telegram Notifier
 
 on:
   schedule:
-    - cron: "5 * * * *"   # Every hour at :05 past the hour (UTC)
+    - cron: "*/5 * * * *"   # Every hour at :05 past the hour (UTC)
   workflow_dispatch:
 
 permissions:
